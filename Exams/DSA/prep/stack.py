@@ -103,10 +103,3 @@ def eval_postfix(s:str):
         else:
             st.push(float(i))
     return st.pop() or 0
-
-print(reverse_string("MCA"))
-print(is_balanced("{[()]}"))
-print(is_balanced("[(])"))
-print(is_balanced("(()"))
-print(eval_postfix("5 3 + 2 *"))
-print(eval_postfix("10 3 -"))
