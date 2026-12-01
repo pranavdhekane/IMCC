@@ -53,8 +53,9 @@ class Deque:
             self.front = self.rear = None
         else:
             temp = self.front
-            while self.front.next != self.rear:
+            while temp.next != self.rear:
                 temp = temp.next
+            temp.next = None
             self.rear = temp
 
         return data
