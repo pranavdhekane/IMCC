@@ -1,0 +1,496 @@
+IT13: ADBMS
+Chapter 4: Graph Database and Analytics Using Neo4j
+Practical Assignment 3 (Document Title: Practical Assignment 1)
+================================================================================
+
+================================================================================
+CYPHER SYNTAX QUICK REFERENCE (READ FIRST)
+================================================================================
+
+1. Nodes: (variable:Label {property: value})
+   - Parentheses ( ) always denote a node (entity).
+   - variable (e.g., m, b, s) is a temporary alias used to refer to that node
+     later in the query. Leave it out if you don't need to reference it.
+   - :Label (e.g., :Book, :Member) is the node's category (like a table name).
+   - {key: value} holds properties (like columns). Strings use quotes ('Emma');
+     numbers do not (age: 20).
+
+2. Relationships: -[variable:TYPE {property: value}]->
+   - Square brackets [ ] inside an arrow --> or <-- denote a directed edge.
+   - In CREATE, you must specify direction (-> or <-).
+   - In MATCH, arrow direction follows how the relationship was created:
+     (Member)-[:BORROWED]->(Book) can also be written (Book)<-[:BORROWED]-(Member).
+
+3. Dates: date('YYYY-MM-DD')
+   - Converts an ISO date string into a native Neo4j Date object so comparisons
+     (>, <) and ORDER BY sort chronologically instead of alphabetically.
+
+4. Key Clauses:
+   - CREATE         : Inserts new nodes and relationships.
+   - MATCH          : Searches the graph for a pattern (like SELECT + JOIN).
+   - OPTIONAL MATCH : Like SQL LEFT JOIN; keeps rows even if no match is found
+                      (unmatched variables become null).
+   - WHERE          : Filters matched patterns by property or pattern existence.
+   - WITH           : Pipes results from one step to the next; required when you
+                      aggregate (COUNT, COLLECT) and then filter/sort results.
+                      Any non-aggregated variable in WITH acts like GROUP BY.
+   - ORDER BY ...   : Sorts rows ascending by default, or descending with DESC.
+   - RETURN ... AS  : Chooses output columns/nodes; AS gives a column heading.
+   - DETACH DELETE  : Deletes a node AND all relationships connected to it.
+                      (Plain DELETE fails if a node still has relationships.)
+
+5. Statement Separator:
+   - The semicolon (;) ends a query when running multiple queries in scripts or
+     Neo4j Browser.
+
+
+================================================================================
+1. LIBRARY MANAGEMENT
+================================================================================
+
+Graph Creation Query
+--------------------
+Creates 3 Book nodes (with title and genre), 4 Member nodes (with name and
+join_date), and BORROWED relationships (with borrow_date).
+
+CREATE
+  (hp:Book {title: 'Harry Potter', genre: 'Fantasy'}),
+  (lotr:Book {title: 'Lord of the Rings', genre: 'High Fantasy'}),
+  (hobbit:Book {title: 'The Hobbit', genre: 'Adventure'}),
+  (emma:Member {name: 'Emma', join_date: date('2023-01-15')}),
+  (jack:Member {name: 'Jack', join_date: date('2023-06-20')}),
+  (sophie:Member {name: 'Sophie', join_date: date('2024-02-10')}),
+  (david:Member {name: 'David', join_date: date('2024-08-05')}),
+  (emma)-[:BORROWED {borrow_date: date('2024-09-01')}]->(hp),
+  (emma)-[:BORROWED {borrow_date: date('2024-10-12')}]->(hobbit),
+  (jack)-[:BORROWED {borrow_date: date('2024-09-15')}]->(lotr),
+  (sophie)-[:BORROWED {borrow_date: date('2024-11-05')}]->(hp);
+
+Syntax Notes:
+- All nodes and relationships are separated by commas (,) inside ONE CREATE
+  statement. Why? Variables like (hp) and (emma) only stay in memory during
+  the same query—reusing (emma) and (hp) in the relationship lines connects
+  the exact nodes created above instead of creating duplicate nodes.
+- {borrow_date: date('2024-09-01')} stores a property directly on the
+  :BORROWED relationship itself, because the borrow date belongs to the event
+  between a member and a book, not to the book or member alone.
+
+(Optional - View the created graph):
+MATCH (n)
+OPTIONAL MATCH (n)-[r]->(m)
+RETURN n, r, m;
+
+
+Queries & Answers
+-----------------
+
+1. Find all books borrowed by Emma
+
+MATCH (m:Member {name: 'Emma'})-[r:BORROWED]->(b:Book)
+RETURN b.title AS Book, b.genre AS Genre, r.borrow_date AS BorrowDate;
+
+Syntax Notes:
+- {name: 'Emma'} inside the node pattern is shorthand for:
+  MATCH (m:Member)-[r:BORROWED]->(b:Book) WHERE m.name = 'Emma'
+- Variable r is given to [:BORROWED] because we want to read r.borrow_date in
+  RETURN. If we didn't need any property from the relationship, [:BORROWED]
+  without r would be enough.
+- AS renames output columns for a cleaner table.
+
+Expected Output:
++----------------+-------------+------------+
+| Book           | Genre       | B  orrowDate |
++----------------+-------------+------------+
+| "Harry Potter" | "Fantasy"   | 2024-09-01 |
+| "The Hobbit"   | "Adventure" | 2024-10-12 |
++----------------+-------------+------------+
+
+
+2. Find members who haven't borrowed any books
+
+MATCH (m:Member)
+WHERE NOT (m)-[:BORROWED]->(:Book)
+RETURN m.name AS Member, m.join_date AS JoinDate;
+
+Syntax Notes:
+- WHERE NOT (m)-[:BORROWED]->(:Book) is a "pattern predicate". It checks each
+  Member m and keeps only those who have zero outgoing :BORROWED links to any
+  :Book node.
+- (:Book) has no variable name because we don't need to return any book data—we
+  only care whether such a relationship exists.
+- Tip: Never write `OPTIONAL MATCH (m)-[r:BORROWED]->(:Book) WHERE r IS NULL`
+  without a `WITH` in between; in Cypher, a WHERE right after OPTIONAL MATCH
+  only filters inside the optional match and would still return all members.
+  Using `WHERE NOT (...)` avoids that pitfall completely.
+
+Expected Output:
++---------+------------+
+| Member  | JoinDate   |
++---------+------------+
+| "David" | 2024-08-05 |
++---------+------------+
+
+
+3. Find books that have been borrowed more than once
+
+MATCH (:Member)-[r:BORROWED]->(b:Book)
+WITH b, COUNT(r) AS borrow_count
+WHERE borrow_count > 1
+RETURN b.title AS Book, borrow_count AS TimesBorrowed;
+
+Syntax Notes:
+- (:Member) has no variable because we don't care who borrowed the book—only
+  how many borrow relationships r point to each book b.
+- WITH b, COUNT(r) AS borrow_count groups the rows by b automatically (in
+  Cypher, any non-aggregated expression in WITH/RETURN acts as the GROUP BY
+  key) and counts r per book.
+- Why WITH instead of putting COUNT(r) > 1 directly in MATCH/WHERE? Like SQL's
+  HAVING clause, Cypher requires you to compute the aggregate in WITH first
+  before filtering on it with WHERE.
+
+Expected Output:
++----------------+---------------+
+| Book           | TimesBorrowed |
++----------------+---------------+
+| "Harry Potter" | 2             |
++----------------+---------------+
+
+
+4. Find the most recent borrower for each book
+
+MATCH (m:Member)-[r:BORROWED]->(b:Book)
+WITH b, m, r
+ORDER BY r.borrow_date DESC
+WITH b, COLLECT({member: m.name, borrow_date: r.borrow_date})[0] AS latest
+RETURN b.title AS Book, latest.member AS MostRecentBorrower, latest.borrow_date AS BorrowDate
+ORDER BY Book;
+
+Syntax Notes:
+- This query uses a 3-step WITH pipeline:
+  Step 1: MATCH finds every (Member, BORROWED, Book) combination.
+  Step 2: WITH b, m, r ORDER BY r.borrow_date DESC sorts all matched rows from
+          newest borrow_date to oldest BEFORE grouping.
+  Step 3: WITH b, COLLECT(...)[0] AS latest groups by book b.
+          - COLLECT(...) packs each book's sorted rows into a list in order.
+          - {member: m.name, borrow_date: r.borrow_date} builds a small map
+            (object) for each borrow so both member name and date stay paired.
+          - [0] takes the very first element of that sorted list (0-indexed),
+            which is guaranteed to be the latest borrow because of Step 2!
+- latest.member and latest.borrow_date extract fields out of that map.
+- The final ORDER BY Book sorts the output table alphabetically by book title.
+
+Expected Output:
++---------------------+--------------------+------------+
+| Book                | MostRecentBorrower | BorrowDate |
++---------------------+--------------------+------------+
+| "Harry Potter"      | "Sophie"           | 2024-11-05 |
+| "Lord of the Rings" | "Jack"             | 2024-09-15 |
+| "The Hobbit"        | "Emma"             | 2024-10-12 |
++---------------------+--------------------+------------+
+
+
+5. Find all members who borrowed "Harry Potter"
+
+MATCH (m:Member)-[r:BORROWED]->(b:Book {title: 'Harry Potter'})
+RETURN m.name AS Member, r.borrow_date AS BorrowDate;
+
+Syntax Notes:
+- Here the inline filter {title: 'Harry Potter'} is placed on the target :Book
+  node instead of the :Member node, matching every Member linked to that book.
+
+Expected Output:
++----------+------------+
+| Member   | BorrowDate |
++----------+------------+
+| "Emma"   | 2024-09-01 |
+| "Sophie" | 2024-11-05 |
++----------+------------+
+
+
+6. Find members who borrowed more than one book
+
+MATCH (m:Member)-[:BORROWED]->(b:Book)
+WITH m, COUNT(DISTINCT b) AS books_borrowed
+WHERE books_borrowed > 1
+RETURN m.name AS Member, books_borrowed AS BooksBorrowed;
+
+Syntax Notes:
+- Grouping is now on m (the Member) instead of b (the Book).
+- COUNT(DISTINCT b) counts unique books borrowed by each member, so even if a
+  member borrowed the exact same book twice, it still counts distinct titles.
+- WHERE books_borrowed > 1 filters the aggregated member rows.
+
+Expected Output:
++--------+---------------+
+| Member | BooksBorrowed |
++--------+---------------+
+| "Emma" | 2             |
++--------+---------------+
+
+
+7. Find members who joined after a specific date
+   (Example cutoff date: 2024-01-01)
+
+MATCH (m:Member)
+WHERE m.join_date > date('2024-01-01')
+RETURN m.name AS Member, m.join_date AS JoinDate
+ORDER BY m.join_date;
+
+Syntax Notes:
+- Because join_date was stored using date('YYYY-MM-DD'), comparing it with
+  > date('2024-01-01') performs a real calendar date comparison.
+- ORDER BY m.join_date sorts chronologically (earliest to latest).
+
+Expected Output:
++----------+------------+
+| Member   | JoinDate   |
++----------+------------+
+| "Sophie" | 2024-02-10 |
+| "David"  | 2024-08-05 |
++----------+------------+
+
+
+8. Drop Database
+
+-- To clear all nodes and relationships from the current database
+-- (works in both Neo4j Community Edition and Enterprise Edition / AuraDB):
+MATCH (n)
+DETACH DELETE n;
+
+-- Note: In Neo4j Enterprise / multi-database setups, to drop a named
+-- user database completely, switch to the system database first:
+-- :use system
+-- DROP DATABASE library IF EXISTS;
+
+Syntax Notes:
+- MATCH (n) omits any :Label, so it matches EVERY node in the current database.
+- Why DETACH DELETE instead of DELETE? Neo4j forbids orphaned relationships
+  (an edge cannot exist without both start and end nodes). DETACH DELETE first
+  removes every relationship attached to each node, then deletes the node.
+- Neo4j Community Edition only allows a single active database (usually named
+  neo4j), so it does not let you drop the database container via DROP DATABASE;
+  MATCH (n) DETACH DELETE n; is the standard way to wipe everything cleanly.
+  In Enterprise Edition, `:use system` switches to the admin database so
+  `DROP DATABASE <name> IF EXISTS;` can remove a custom user database without
+  erroring if it doesn't exist (IF EXISTS).
+
+
+================================================================================
+2. UNIVERSITY COURSE MANAGEMENT SYSTEM
+================================================================================
+
+Graph Creation Query
+--------------------
+Creates 2 Student nodes ("Arun" age 20, "Bala" age 21), 2 Course nodes
+("CSE", "IT"), 1 Professor node ("Dr. Smith"), and ENROLLED_IN / TEACHES
+relationships.
+
+CREATE
+  (arun:Student {name: 'Arun', age: 20}),
+  (bala:Student {name: 'Bala', age: 21}),
+  (cse:Course {name: 'CSE'}),
+  (it:Course {name: 'IT'}),
+  (smith:Professor {name: 'Dr. Smith'}),
+  (arun)-[:ENROLLED_IN]->(cse),
+  (bala)-[:ENROLLED_IN]->(it),
+  (smith)-[:TEACHES]->(cse),
+  (smith)-[:TEACHES]->(it);
+
+Syntax Notes:
+- Notice age: 20 and age: 21 have NO quotes because they are integers, while
+  names like 'Arun' and 'CSE' have single quotes because they are strings.
+- All 5 nodes and 4 relationships are created together in one CREATE statement
+  so the variables (arun, bala, cse, it, smith) link to those exact nodes.
+
+
+Queries & Answers
+-----------------
+
+1. Find all students and the courses they are enrolled in
+
+MATCH (s:Student)-[:ENROLLED_IN]->(c:Course)
+RETURN s.name AS Student, s.age AS Age, c.name AS Course;
+
+Syntax Notes:
+- Matches every pattern where a :Student node has an outgoing :ENROLLED_IN
+  relationship to a :Course node, then extracts properties with dot notation
+  (s.name, s.age, c.name).
+
+Expected Output:
++---------+-----+--------+
+| Student | Age | Course |
++---------+-----+--------+
+| "Arun"  | 20  | "CSE"  |
+| "Bala"  | 21  | "IT"   |
++---------+-----+--------+
+
+
+2. Find which courses are taught by "Dr. Smith"
+
+MATCH (p:Professor {name: 'Dr. Smith'})-[:TEACHES]->(c:Course)
+RETURN c.name AS Course;
+
+Syntax Notes:
+- Starts at the specific :Professor node matching {name: 'Dr. Smith'} and
+  follows outgoing :TEACHES edges to find every matching :Course c.
+
+Expected Output:
++--------+
+| Course |
++--------+
+| "CSE"  |
+| "IT"   |
++--------+
+
+
+3. Find all students who are enrolled in a course taught by "Dr. Smith"
+
+MATCH (s:Student)-[:ENROLLED_IN]->(c:Course)<-[:TEACHES]-(p:Professor {name: 'Dr. Smith'})
+RETURN s.name AS Student, c.name AS Course;
+
+Syntax Notes:
+- This chains two hops through the shared middle node (c:Course):
+  1) (s:Student)-[:ENROLLED_IN]->(c:Course)  (arrow points right: s -> c)
+  2) (c:Course)<-[:TEACHES]-(p:Professor)    (arrow points left:  p -> c)
+- Notice why the second arrow is `<-[:TEACHES]-`: Dr. Smith teaches the course
+  (Professor -> Course), NOT the other way around! Cypher lets you chain paths
+  in one line by reversing the arrow direction where edges meet at a node.
+
+Expected Output:
++---------+--------+
+| Student | Course |
++---------+--------+
+| "Arun"  | "CSE"  |
+| "Bala"  | "IT"   |
++---------+--------+
+
+
+4. Find which course Bala enrolled in
+
+MATCH (s:Student {name: 'Bala'})-[:ENROLLED_IN]->(c:Course)
+RETURN c.name AS Course;
+
+Syntax Notes:
+- Inline filter {name: 'Bala'} narrows the starting node s down to Bala only.
+
+Expected Output:
++--------+
+| Course |
++--------+
+| "IT"   |
++--------+
+
+
+5. Find all students enrolled in CSE
+
+MATCH (s:Student)-[:ENROLLED_IN]->(c:Course {name: 'CSE'})
+RETURN s.name AS Student, s.age AS Age;
+
+Syntax Notes:
+- Inline filter {name: 'CSE'} narrows the target course c, returning only the
+  students connected to CSE.
+
+Expected Output:
++---------+-----+
+| Student | Age |
++---------+-----+
+| "Arun"  | 20  |
++---------+-----+
+
+
+6. Find all students enrolled in IT
+
+MATCH (s:Student)-[:ENROLLED_IN]->(c:Course {name: 'IT'})
+RETURN s.name AS Student, s.age AS Age;
+
+Syntax Notes:
+- Same pattern as Query 5, filtering {name: 'IT'} on the Course node.
+
+Expected Output:
++---------+-----+
+| Student | Age |
++---------+-----+
+| "Bala"  | 21  |
++---------+-----+
+
+
+7. Find professor teaching Arun's course
+
+MATCH (s:Student {name: 'Arun'})-[:ENROLLED_IN]->(c:Course)<-[:TEACHES]-(p:Professor)
+RETURN p.name AS Professor, c.name AS Course;
+
+Syntax Notes:
+- Same 2-hop chained pattern as Query 3, except here we filter the left side
+  {name: 'Arun'} and ask Cypher to find the matching :Professor p on the right.
+
+Expected Output:
++-------------+--------+
+| Professor   | Course |
++-------------+--------+
+| "Dr. Smith" | "CSE"  |
++-------------+--------+
+
+
+8. Show complete system details
+
+-- Graph view (shows all nodes and relationships in Neo4j Browser):
+MATCH (n)
+OPTIONAL MATCH (n)-[r]->(m)
+RETURN n, r, m;
+
+-- Tabular view (shows student, course, and professor details together):
+MATCH (s:Student)-[:ENROLLED_IN]->(c:Course)<-[:TEACHES]-(p:Professor)
+RETURN s.name AS Student, s.age AS Age, c.name AS Course, p.name AS Professor;
+
+Syntax Notes:
+- Graph view vs Tabular view:
+  - Returning node/relationship variables (RETURN n, r, m) makes Neo4j Browser
+    render the visual graph diagram (nodes and arrows).
+  - Using OPTIONAL MATCH ensures even isolated nodes (nodes with no outgoing
+    relationships) are still returned instead of being hidden.
+  - Returning properties (s.name, c.name, p.name) produces a clean flat table
+    joining students, courses, and professors in one view.
+
+Expected Tabular Output:
++---------+-----+--------+-------------+
+| Student | Age | Course | Professor   |
++---------+-----+--------+-------------+
+| "Arun"  | 20  | "CSE"  | "Dr. Smith" |
+| "Bala"  | 21  | "IT"   | "Dr. Smith" |
++---------+-----+--------+-------------+
+
+
+9. List all students
+
+MATCH (s:Student)
+RETURN s.name AS Student, s.age AS Age;
+
+Syntax Notes:
+- Simplest single-node MATCH: scans all nodes labeled :Student without
+  traversing any relationships.
+
+Expected Output:
++---------+-----+
+| Student | Age |
++---------+-----+
+| "Arun"  | 20  |
+| "Bala"  | 21  |
++---------+-----+
+
+
+10. Drop Database
+
+-- To clear all nodes and relationships from the current database
+-- (works in both Neo4j Community Edition and Enterprise Edition / AuraDB):
+MATCH (n)
+DETACH DELETE n;
+
+-- Note: In Neo4j Enterprise / multi-database setups, to drop a named
+-- user database completely, switch to the system database first:
+-- :use system
+-- DROP DATABASE university IF EXISTS;
+
+Syntax Notes:
+- MATCH (n) DETACH DELETE n; deletes every node and attached relationship in
+  the current database (see Part 1, Query 8 for full details on DETACH vs
+  DROP DATABASE).
