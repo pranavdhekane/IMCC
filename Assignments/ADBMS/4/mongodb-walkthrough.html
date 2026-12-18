@@ -1,0 +1,1071 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MongoDB Practical Walkthrough — ADBMS Assignment 4</title>
+  <style>
+    :root {
+      --bg: #0f1419;
+      --surface: #171e26;
+      --surface-2: #1f2833;
+      --border: #2c3846;
+      --text: #e6edf3;
+      --muted: #93a1b0;
+      --accent: #00ed64;
+      --accent-dim: rgba(0, 237, 100, 0.14);
+      --blue: #58a6ff;
+      --amber: #f0b429;
+      --red: #f87171;
+      --code-bg: #0b0f14;
+      --shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    }
+    body.light {
+      --bg: #f5f7fa;
+      --surface: #ffffff;
+      --surface-2: #f0f3f7;
+      --border: #d8e0e8;
+      --text: #1b2430;
+      --muted: #5a6778;
+      --accent: #007a3d;
+      --accent-dim: rgba(0, 122, 61, 0.10);
+      --blue: #1a66cc;
+      --amber: #b45309;
+      --red: #c81e1e;
+      --code-bg: #151b23;
+      --shadow: 0 4px 14px rgba(15, 23, 42, 0.08);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.55;
+      font-size: 15px;
+    }
+    a { color: var(--blue); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code, pre {
+      font-family: "Cascadia Code", "Consolas", "Fira Code", monospace;
+    }
+
+    /* Top Bar */
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 16px;
+    }
+    .leaf {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      background: var(--accent-dim);
+      color: var(--accent);
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      border: 1px solid var(--accent);
+    }
+    .nav-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    .nav-links a {
+      padding: 5px 10px;
+      border-radius: 6px;
+      font-size: 13px;
+      color: var(--muted);
+      border: 1px solid transparent;
+    }
+    .nav-links a:hover {
+      color: var(--text);
+      background: var(--surface-2);
+      border-color: var(--border);
+      text-decoration: none;
+    }
+    .btn {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 6px 12px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s, transform 0.05s;
+    }
+    .btn:hover { border-color: var(--blue); }
+    .btn:active { transform: translateY(1px); }
+    .btn-primary {
+      background: var(--accent);
+      color: #062111;
+      border-color: var(--accent);
+    }
+    body.light .btn-primary { color: #ffffff; }
+    .btn-primary:hover { filter: brightness(1.06); border-color: var(--accent); }
+    .btn-danger { color: var(--red); }
+
+    main {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 24px 18px 60px;
+      display: grid;
+      gap: 24px;
+    }
+    section {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+      box-shadow: var(--shadow);
+    }
+    h1, h2, h3 { margin: 0 0 10px; line-height: 1.25; }
+    h2 {
+      font-size: 19px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .badge {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--accent-dim);
+      color: var(--accent);
+      border: 1px solid rgba(0, 237, 100, 0.35);
+    }
+    .muted { color: var(--muted); font-size: 14px; }
+
+    /* Architecture flow */
+    .arch-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 14px;
+      margin: 14px 0;
+    }
+    .arch-card {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+    }
+    .arch-card h3 { font-size: 15px; color: var(--accent); margin-bottom: 6px; }
+    .arch-card p { margin: 0; font-size: 13.5px; color: var(--muted); }
+
+    /* Code blocks */
+    .code-wrap {
+      position: relative;
+      background: var(--code-bg);
+      color: #e6edf3;
+      border: 1px solid #2b3544;
+      border-radius: 9px;
+      overflow: hidden;
+      margin: 10px 0;
+    }
+    .code-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 6px 12px;
+      background: #111720;
+      border-bottom: 1px solid #222c3a;
+      font-size: 12px;
+      color: #8b9bb0;
+    }
+    pre {
+      margin: 0;
+      padding: 12px 14px;
+      overflow-x: auto;
+      font-size: 13.2px;
+      line-height: 1.5;
+      color: #e6edf3;
+    }
+    .copy-btn {
+      background: #1d2633;
+      color: #d0d9e4;
+      border: 1px solid #334154;
+      border-radius: 5px;
+      padding: 3px 9px;
+      font-size: 11.5px;
+      cursor: pointer;
+    }
+    .copy-btn:hover { border-color: var(--accent); color: #fff; }
+
+    /* Callout */
+    .callout {
+      border-left: 3px solid var(--amber);
+      background: rgba(240, 180, 41, 0.09);
+      padding: 10px 14px;
+      border-radius: 0 8px 8px 0;
+      font-size: 13.5px;
+      margin: 12px 0;
+    }
+    .callout.tip {
+      border-left-color: var(--accent);
+      background: var(--accent-dim);
+    }
+
+    /* Tables */
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+    }
+    th, td {
+      text-align: left;
+      padding: 9px 11px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+    th {
+      color: var(--muted);
+      font-weight: 600;
+      font-size: 12.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+
+    /* Interactive Walkthrough Layout */
+    .playground {
+      display: grid;
+      grid-template-columns: 270px 1fr;
+      gap: 18px;
+      align-items: start;
+    }
+    @media (max-width: 880px) {
+      .playground { grid-template-columns: 1fr; }
+    }
+    .step-list {
+      display: grid;
+      gap: 6px;
+      max-height: 640px;
+      overflow-y: auto;
+      padding-right: 4px;
+    }
+    .step-item {
+      text-align: left;
+      width: 100%;
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      cursor: pointer;
+      display: flex;
+      gap: 8px;
+      align-items: baseline;
+      font-size: 13px;
+    }
+    .step-item:hover { border-color: var(--blue); }
+    .step-item.active {
+      border-color: var(--accent);
+      background: var(--accent-dim);
+    }
+    .step-num {
+      font-weight: 700;
+      font-size: 12px;
+      color: var(--accent);
+      min-width: 24px;
+    }
+    .step-done {
+      margin-left: auto;
+      color: var(--accent);
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .work-pane {
+      display: grid;
+      gap: 14px;
+      min-width: 0;
+    }
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+    .split-output {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+    }
+    @media (max-width: 880px) {
+      .split-output { grid-template-columns: 1fr; }
+    }
+    .panel {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 12px;
+      min-width: 0;
+    }
+    .panel-title {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      margin-bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .doc-card {
+      background: var(--code-bg);
+      color: #dbe4ef;
+      border: 1px solid #2b3544;
+      border-radius: 7px;
+      padding: 8px 10px;
+      font-family: "Cascadia Code", "Consolas", monospace;
+      font-size: 12.3px;
+      margin-bottom: 7px;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .doc-card.highlight {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 1px var(--accent);
+    }
+    .doc-card.modified {
+      border-color: var(--amber);
+      box-shadow: 0 0 0 1px var(--amber);
+    }
+    .empty-state {
+      color: var(--muted);
+      font-size: 13px;
+      padding: 16px;
+      text-align: center;
+      border: 1px dashed var(--border);
+      border-radius: 8px;
+    }
+
+    /* Cheat sheet cards */
+    .cheat-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+      gap: 12px;
+    }
+    .cheat-card {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 13px;
+    }
+    .cheat-card h3 { font-size: 14.5px; margin-bottom: 8px; color: var(--blue); }
+    .cheat-card ul {
+      margin: 0;
+      padding-left: 17px;
+      font-size: 13px;
+      display: grid;
+      gap: 5px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <span class="leaf">M</span>
+      <span>MongoDB Guide &mdash; ADBMS Assignment 4</span>
+    </div>
+    <nav class="nav-links">
+      <a href="#connect">1. Connect Terminal</a>
+      <a href="#concepts">2. SQL vs MongoDB</a>
+      <a href="#walkthrough">3. Interactive 17 Queries</a>
+      <a href="#cheatsheet">4. Operator Cheat Sheet</a>
+      <button class="btn" id="themeBtn" type="button">Light Mode</button>
+    </nav>
+  </header>
+
+  <main>
+    <!-- SECTION 1: CONNECTING MONGOD & MONGOSH -->
+    <section id="connect">
+      <h2><span class="badge">Step 0</span> How <code>mongod</code> &amp; <code>mongosh</code> Work Together</h2>
+      <p class="muted">
+        People often confuse <strong>mongod</strong> and <strong>mongosh</strong>. They are two separate programs with different jobs:
+      </p>
+
+      <div class="arch-grid">
+        <div class="arch-card">
+          <h3>1. <code>mongod</code> (The Server)</h3>
+          <p>The background database engine that stores files on disk, listens on port <strong>27017</strong>, and answers queries. Think of it as the kitchen.</p>
+        </div>
+        <div class="arch-card">
+          <h3>2. <code>mongosh</code> (The Shell Client)</h3>
+          <p>The terminal command-line tool where <em>you</em> type commands like <code>use College</code> and <code>db.Students.find()</code>. Think of it as the waiter.</p>
+        </div>
+        <div class="arch-card">
+          <h3>3. Connection (<code>127.0.0.1:27017</code>)</h3>
+          <p>When you type <code>mongosh</code>, it automatically connects over localhost to your running <code>mongod</code> server.</p>
+        </div>
+      </div>
+
+      <div class="callout tip">
+        <strong>Your PC setup check:</strong> MongoDB Server <strong>9.0.9</strong> is already installed as a Windows background service (<code>MongoDB</code>) listening on <code>127.0.0.1:27017</code>, and <code>mongosh</code> <strong>2.14.4</strong> is already in your <code>PATH</code>. So you usually only need <strong>one terminal</strong>!
+      </div>
+
+      <h3>Option A &mdash; Quickest Way (Windows Service already running)</h3>
+      <p class="muted">Open <strong>PowerShell</strong> or <strong>Command Prompt (cmd)</strong> and run:</p>
+      <div class="code-wrap">
+        <div class="code-head"><span>Terminal (PowerShell or CMD)</span><button class="copy-btn" data-copy="mongosh">Copy</button></div>
+        <pre>mongosh</pre>
+      </div>
+      <p class="muted">If you see a prompt like <code>test&gt;</code>, you are connected! Try these quick orientation commands inside <code>mongosh</code>:</p>
+      <div class="code-wrap">
+        <div class="code-head"><span>Inside mongosh</span><button class="copy-btn" data-copy="show dbs&#10;use College&#10;db&#10;show collections">Copy</button></div>
+        <pre>show dbs           // List databases that already have stored data
+use College        // Switch to (or prepare to create) the College database
+db                 // Print the name of the current database ("College")
+show collections   // List collections inside the current database</pre>
+      </div>
+
+      <h3>Option B &mdash; If <code>mongosh</code> says &ldquo;ECONNREFUSED 127.0.0.1:27017&rdquo;</h3>
+      <p class="muted">That means the background server isn&rsquo;t running yet. Start the Windows service in an <strong>Administrator</strong> terminal:</p>
+      <div class="code-wrap">
+        <div class="code-head"><span>Administrator CMD / PowerShell</span><button class="copy-btn" data-copy="net start MongoDB">Copy</button></div>
+        <pre>net start MongoDB</pre>
+      </div>
+      <p class="muted">Or, if you want to run <code>mongod</code> manually (use a separate data folder so it doesn&rsquo;t clash with the Windows service):</p>
+      <div class="code-wrap">
+        <div class="code-head"><span>Manual 2-Terminal Method (only if service is stopped)</span><button class="copy-btn" data-copy="mkdir C:\mongodb-data&#10;mongod --dbpath C:\mongodb-data">Copy</button></div>
+        <pre>// Terminal 1 (leave this open while working):
+mkdir C:\mongodb-data
+mongod --dbpath C:\mongodb-data
+
+// Terminal 2 (connect to it):
+mongosh</pre>
+      </div>
+    </section>
+
+    <!-- SECTION 2: CORE CONCEPTS -->
+    <section id="concepts">
+      <h2><span class="badge">Concepts</span> SQL vs MongoDB (Document Database)</h2>
+      <p class="muted">
+        MongoDB is a <strong>NoSQL document database</strong>. Instead of rigid rows and tables, it stores flexible JSON-like objects called <strong>BSON documents</strong>.
+      </p>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>SQL (MySQL / Oracle)</th>
+              <th>MongoDB</th>
+              <th>Example in Your Assignment</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Database</td>
+              <td>Database</td>
+              <td><code>use College</code></td>
+            </tr>
+            <tr>
+              <td>Table</td>
+              <td>Collection</td>
+              <td><code>db.Students</code></td>
+            </tr>
+            <tr>
+              <td>Row</td>
+              <td>Document (JSON/BSON)</td>
+              <td><code>{ StudRollNo: 1, StudName: "Aditi", ... }</code></td>
+            </tr>
+            <tr>
+              <td>Column</td>
+              <td>Field (Key : Value)</td>
+              <td><code>Hobbies: ["Cycling", "Painting"]</code> (arrays work natively!)</td>
+            </tr>
+            <tr>
+              <td>Primary Key (<code>id</code>)</td>
+              <td><code>_id</code> (auto-generated)</td>
+              <td>Added automatically as an <code>ObjectId</code> if omitted</td>
+            </tr>
+            <tr>
+              <td><code>SELECT ... WHERE</code></td>
+              <td><code>find({ filter })</code></td>
+              <td><code>db.Students.find({ Grade: "A" })</code></td>
+            </tr>
+            <tr>
+              <td><code>UPDATE ... SET</code></td>
+              <td><code>updateOne / updateMany</code> + <code>$set</code></td>
+              <td><code>db.Students.updateOne({ StudName: "Smith" }, { $set: { Grade: "A" } })</code></td>
+            </tr>
+            <tr>
+              <td><code>GROUP BY</code></td>
+              <td><code>aggregate([ { $group: ... } ])</code></td>
+              <td>Group documents by <code>"$Grade"</code></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- SECTION 3: INTERACTIVE 17-STEP WALKTHROUGH -->
+    <section id="walkthrough">
+      <h2><span class="badge">Interactive</span> Assignment 4 Step-by-Step Simulator (Steps 0 &rarr; 17)</h2>
+      <p class="muted">
+        Click any step on the left, read why the query works, then click <strong>Run Step</strong> to simulate it live against an in-browser <code>College.Students</code> collection &mdash; or copy the exact command into your real <code>mongosh</code> terminal!
+      </p>
+
+      <div class="playground">
+        <div class="step-list" id="stepList"></div>
+
+        <div class="work-pane">
+          <div class="toolbar">
+            <div>
+              <strong id="stepHeading">Step 0</strong>
+              <div class="muted" id="stepQuestion"></div>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button class="btn btn-primary" id="runStepBtn" type="button">Run Step</button>
+              <button class="btn" id="nextStepBtn" type="button">Next &rarr;</button>
+              <button class="btn btn-danger" id="resetBtn" type="button">Reset Sim</button>
+            </div>
+          </div>
+
+          <div id="stepConcept" class="callout tip" style="margin:0;"></div>
+
+          <div class="code-wrap" style="margin:0;">
+            <div class="code-head">
+              <span>mongosh Command</span>
+              <button class="copy-btn" id="copyStepCmd" type="button">Copy Query</button>
+            </div>
+            <pre id="stepCode"></pre>
+          </div>
+
+          <div class="split-output">
+            <div class="panel">
+              <div class="panel-title">
+                <span>Simulated Shell Output</span>
+                <span id="outMeta" style="font-weight:500;">Not run yet</span>
+              </div>
+              <div id="shellOutput"><div class="empty-state">Click <strong>Run Step</strong> to see what MongoDB returns.</div></div>
+            </div>
+            <div class="panel">
+              <div class="panel-title">
+                <span>Current <code>College.Students</code> State</span>
+                <span id="dbCountBadge">DB: not created</span>
+              </div>
+              <div id="dbState"><div class="empty-state">Empty &mdash; run Step 1 to insert sample documents.</div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 4: OPERATOR CHEAT SHEET -->
+    <section id="cheatsheet">
+      <h2><span class="badge">Revision</span> Essential Operators &amp; Viva Gotchas</h2>
+      <div class="cheat-grid">
+        <div class="cheat-card">
+          <h3>Comparison &amp; Array Filters</h3>
+          <ul>
+            <li><code>$gt</code> / <code>$gte</code> : greater than (&gt;) / &ge;</li>
+            <li><code>$lt</code> / <code>$lte</code> : less than (&lt;) / &le;</li>
+            <li><code>$in: [a, b]</code> : matches if value (or array element) is in list</li>
+            <li><code>$nin: [a, b]</code> : matches if value is NOT in list</li>
+            <li><code>/^A.*I$/i</code> : Regex (<code>^</code> start, <code>.*</code> any chars, <code>$</code> end, <code>i</code> ignore case)</li>
+          </ul>
+        </div>
+        <div class="cheat-card">
+          <h3>Update Operators</h3>
+          <ul>
+            <li><code>$set</code> : changes or adds specific fields without erasing the rest of the document</li>
+            <li><code>$inc</code> : adds a positive or negative number to a numeric field (e.g. <code>+1</code>)</li>
+            <li><code>$unset</code> : removes a field completely from matching documents</li>
+            <li>Always pass <strong>two</strong> objects to update: <code>updateOne(filter, update)</code></li>
+          </ul>
+        </div>
+        <div class="cheat-card">
+          <h3>Common Exam / Lab Traps</h3>
+          <ul>
+            <li><strong>Field names are case-sensitive!</strong> If you inserted <code>Fees</code> (capital F), <code>$unset: { fees: "" }</code> will NOT remove it &mdash; match the exact casing <code>Fees</code>.</li>
+            <li><strong><code>countDocuments()</code> vs <code>count()</code>:</strong> modern <code>mongosh</code> recommends <code>countDocuments()</code>; legacy <code>count()</code> prints a deprecation warning.</li>
+            <li><strong>Pagination:</strong> <code>.sort({ StudRollNo: 1 }).skip(3).limit(2)</code> skips 3 docs and returns the next 2.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    // ---------- Theme Toggle ----------
+    const themeBtn = document.getElementById("themeBtn");
+    themeBtn.addEventListener("click", () => {
+      document.body.classList.toggle("light");
+      themeBtn.textContent = document.body.classList.contains("light") ? "Dark Mode" : "Light Mode";
+    });
+
+    // ---------- Copy Helper ----------
+    function wireCopyButton(btn, getText) {
+      btn.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(getText());
+          const old = btn.textContent;
+          btn.textContent = "Copied!";
+          setTimeout(() => (btn.textContent = old), 1200);
+        } catch {
+          btn.textContent = "Copy manually";
+        }
+      });
+    }
+    document.querySelectorAll("[data-copy]").forEach((btn) => {
+      wireCopyButton(btn, () => btn.getAttribute("data-copy"));
+    });
+
+    // ---------- Simulated MongoDB State ----------
+    const INITIAL_DOCS = [
+      { _id: "6760...01", StudRollNo: 1, StudName: "Aditi",  Grade: "A", Hobbies: ["Cycling", "Painting"], Fees: 45000 },
+      { _id: "6760...02", StudRollNo: 2, StudName: "Smith",  Grade: "B", Hobbies: ["Cricket", "Music"],    Fees: 42000 },
+      { _id: "6760...03", StudRollNo: 3, StudName: "Anjali", Grade: "C", Hobbies: ["Reading", "Chess"],    Fees: 40000 },
+      { _id: "6760...04", StudRollNo: 4, StudName: "Rohan",  Grade: "B", Hobbies: ["Football", "Gaming"],  Fees: 43000 },
+      { _id: "6760...05", StudRollNo: 5, StudName: "Meera",  Grade: "B", Hobbies: ["Music", "Dance"],      Fees: 44000 },
+      { _id: "6760...06", StudRollNo: 6, StudName: "Kiran",  Grade: "A", Hobbies: ["Cycling", "Coding"],   Fees: 46000 },
+      { _id: "6760...07", StudRollNo: 8, StudName: "Neha",   Grade: "B", Hobbies: ["Badminton", "Reading"],Fees: 41000 }
+    ];
+
+    let sim = {
+      dbName: "test",
+      collectionExists: false,
+      docs: [],
+      highlightIds: [],
+      modifiedIds: []
+    };
+
+    const clone = (v) => JSON.parse(JSON.stringify(v));
+
+    function ensureSeededIfNeeded() {
+      if (!sim.collectionExists && sim.docs.length === 0) {
+        sim.dbName = "College";
+        sim.collectionExists = true;
+        sim.docs = clone(INITIAL_DOCS);
+      }
+    }
+
+    // ---------- All 17 Assignment Steps ----------
+    const STEPS = [
+      {
+        num: "Setup",
+        title: "Create DB 'College' & Collection 'Students'",
+        question: "Create a database called College and a collection of \"Students\" with attributes StudRollNo, StudName, Grade, Hobbies and Fees.",
+        concept: "<strong>Concept:</strong> <code>use College</code> switches context to the College database. <code>db.createCollection(\"Students\")</code> creates an empty collection right away (MongoDB also auto-creates a collection on first insert). Schema is flexible per document.",
+        code: `use College\ndb.createCollection("Students")`,
+        run() {
+          sim.dbName = "College";
+          sim.collectionExists = true;
+          sim.highlightIds = [];
+          sim.modifiedIds = [];
+          return { meta: "Switched to db College", output: [{ switchedTo: "College", collectionCreated: { ok: 1 } }] };
+        }
+      },
+      {
+        num: "Q1",
+        title: "Insert at least 5 documents",
+        question: "1. Insert at least 5 documents.",
+        concept: "<strong>Concept:</strong> <code>insertMany([...])</code> inserts an array of documents in a single round trip. We insert 7 student documents designed so every later query (Smith, Kiran, RollNo 4, Grade B, Cycling, RollNo 2 &amp; 3, etc.) has meaningful matching data.",
+        code: `db.Students.insertMany([
+  { StudRollNo: 1, StudName: "Aditi",  Grade: "A", Hobbies: ["Cycling", "Painting"],  Fees: 45000 },
+  { StudRollNo: 2, StudName: "Smith",  Grade: "B", Hobbies: ["Cricket", "Music"],     Fees: 42000 },
+  { StudRollNo: 3, StudName: "Anjali", Grade: "C", Hobbies: ["Reading", "Chess"],     Fees: 40000 },
+  { StudRollNo: 4, StudName: "Rohan",  Grade: "B", Hobbies: ["Football", "Gaming"],   Fees: 43000 },
+  { StudRollNo: 5, StudName: "Meera",  Grade: "B", Hobbies: ["Music", "Dance"],       Fees: 44000 },
+  { StudRollNo: 6, StudName: "Kiran",  Grade: "A", Hobbies: ["Cycling", "Coding"],    Fees: 46000 },
+  { StudRollNo: 8, StudName: "Neha",   Grade: "B", Hobbies: ["Badminton", "Reading"], Fees: 41000 }
+])`,
+        run() {
+          sim.dbName = "College";
+          sim.collectionExists = true;
+          sim.docs = clone(INITIAL_DOCS);
+          sim.highlightIds = sim.docs.map(d => d._id);
+          sim.modifiedIds = [];
+          return {
+            meta: "7 documents inserted",
+            output: [{ acknowledged: true, insertedCount: 7 }]
+          };
+        }
+      },
+      {
+        num: "Q2",
+        title: "StudName begins with 'A' and ends with 'I'",
+        question: "2. Find documents from the Students collection where the StudName begins with \"A\" and ends with 'I'",
+        concept: "<strong>Concept:</strong> Regular expressions match text patterns: <code>^A</code> means starts with A, <code>.*</code> means any characters in the middle, <code>I$</code> means ends with I. The trailing <code>i</code> flag makes it case-insensitive so names like <code>\"Aditi\"</code> and <code>\"Anjali\"</code> match!",
+        code: `db.Students.find({ StudName: /^A.*I$/i })
+
+// Alternative explicit syntax:
+// db.Students.find({ StudName: { $regex: "^A.*I$", $options: "i" } })`,
+        run() {
+          ensureSeededIfNeeded();
+          const res = sim.docs.filter(d => /^A.*I$/i.test(d.StudName));
+          sim.highlightIds = res.map(d => d._id);
+          sim.modifiedIds = [];
+          return { meta: `${res.length} match(es)`, output: res };
+        }
+      },
+      {
+        num: "Q3",
+        title: "Update Smith's grade to 'A'",
+        question: "3. Update the grade of a student (e.g., changing 'Smith' grade to 'A')",
+        concept: "<strong>Concept:</strong> <code>updateOne(filter, update)</code> finds the first matching document and applies <code>$set</code> to change only <code>Grade</code> while keeping <code>StudRollNo</code>, <code>Hobbies</code>, and <code>Fees</code> intact.",
+        code: `db.Students.updateOne(\n  { StudName: "Smith" },\n  { $set: { Grade: "A" } }\n)`,
+        run() {
+          ensureSeededIfNeeded();
+          const target = sim.docs.find(d => d.StudName === "Smith");
+          sim.highlightIds = [];
+          sim.modifiedIds = [];
+          if (target) {
+            target.Grade = "A";
+            sim.modifiedIds = [target._id];
+            return { meta: "1 document modified", output: [{ acknowledged: true, matchedCount: 1, modifiedCount: 1 }] };
+          }
+          return { meta: "0 matched", output: [{ acknowledged: true, matchedCount: 0, modifiedCount: 0 }] };
+        }
+      },
+      {
+        num: "Q4",
+        title: "Increment Kiran's StudRollNo by 1",
+        question: "4. Increment the StudRollNo of a student by 1 (e.g., for Kiran)",
+        concept: "<strong>Concept:</strong> <code>$inc</code> atomically adds a value to a numeric field on the server (<code>6 + 1 = 7</code>). Use a negative number like <code>-1</code> to decrement.",
+        code: `db.Students.updateOne(\n  { StudName: "Kiran" },\n  { $inc: { StudRollNo: 1 } }\n)`,
+        run() {
+          ensureSeededIfNeeded();
+          const target = sim.docs.find(d => d.StudName === "Kiran");
+          sim.highlightIds = [];
+          sim.modifiedIds = [];
+          if (target) {
+            target.StudRollNo += 1;
+            sim.modifiedIds = [target._id];
+            return { meta: `Kiran's StudRollNo is now ${target.StudRollNo}`, output: [{ acknowledged: true, matchedCount: 1, modifiedCount: 1 }] };
+          }
+          return { meta: "0 matched", output: [{ acknowledged: true, matchedCount: 0, modifiedCount: 0 }] };
+        }
+      },
+      {
+        num: "Q5",
+        title: "Delete student with StudRollNo 4",
+        question: "5. Delete a student by their roll number (e.g., removing the student with StudRollNo 4)",
+        concept: "<strong>Concept:</strong> <code>deleteOne({ StudRollNo: 4 })</code> removes one document matching the filter. Always double-check your filter before deleting!",
+        code: `db.Students.deleteOne({ StudRollNo: 4 })`,
+        run() {
+          ensureSeededIfNeeded();
+          const before = sim.docs.length;
+          sim.docs = sim.docs.filter(d => d.StudRollNo !== 4);
+          const deleted = before - sim.docs.length;
+          sim.highlightIds = [];
+          sim.modifiedIds = [];
+          return { meta: `${deleted} deleted`, output: [{ acknowledged: true, deletedCount: deleted }] };
+        }
+      },
+      {
+        num: "Q6",
+        title: "Count students with grade 'B'",
+        question: "6. Count the number of students with grade 'B'",
+        concept: "<strong>Concept:</strong> Pass a filter to <code>countDocuments({ Grade: \"B\" })</code> to count matching documents without transferring all documents to your terminal.",
+        code: `db.Students.countDocuments({ Grade: "B" })`,
+        run() {
+          ensureSeededIfNeeded();
+          const matches = sim.docs.filter(d => d.Grade === "B");
+          sim.highlightIds = matches.map(d => d._id);
+          sim.modifiedIds = [];
+          return { meta: `Count = ${matches.length}`, output: [matches.length] };
+        }
+      },
+      {
+        num: "Q7",
+        title: "Sort by StudRollNo ascending",
+        question: "7. Sort students by their roll number in ascending order",
+        concept: "<strong>Concept:</strong> Chain <code>.sort({ StudRollNo: 1 })</code> after <code>find()</code>. Use <code>1</code> for ascending (smallest &rarr; largest) and <code>-1</code> for descending.",
+        code: `db.Students.find().sort({ StudRollNo: 1 })`,
+        run() {
+          ensureSeededIfNeeded();
+          const res = [...sim.docs].sort((a, b) => a.StudRollNo - b.StudRollNo);
+          sim.highlightIds = res.map(d => d._id);
+          sim.modifiedIds = [];
+          return { meta: `${res.length} docs sorted ascending`, output: res };
+        }
+      },
+      {
+        num: "Q8",
+        title: "Pagination: skip 3, limit 2",
+        question: "8. Retrieve a page of students, skipping the first 3 documents and limiting to 2 documents",
+        concept: "<strong>Concept:</strong> Cursor chaining for pagination: <code>.skip(3)</code> jumps past the first 3 documents and <code>.limit(2)</code> returns at most 2 documents (items #4 and #5). Pairing with <code>.sort()</code> makes pages deterministic.",
+        code: `db.Students.find().sort({ StudRollNo: 1 }).skip(3).limit(2)`,
+        run() {
+          ensureSeededIfNeeded();
+          const res = [...sim.docs].sort((a, b) => a.StudRollNo - b.StudRollNo).slice(3, 5);
+          sim.highlightIds = res.map(d => d._id);
+          sim.modifiedIds = [];
+          return { meta: `Page returned ${res.length} docs`, output: res };
+        }
+      },
+      {
+        num: "Q9",
+        title: "Grade 'A' AND Hobbies includes 'Cycling'",
+        question: "9. Find students with the grade 'A' and hobbies including 'Cycling'",
+        concept: "<strong>Concept:</strong> Multiple properties inside one filter object act as an implicit <strong>AND</strong>. For an array field like <code>Hobbies</code>, writing <code>Hobbies: \"Cycling\"</code> automatically matches any document whose array contains <code>\"Cycling\"</code>.",
+        code: `db.Students.find({ Grade: "A", Hobbies: "Cycling" })`,
+        run() {
+          ensureSeededIfNeeded();
+          const res = sim.docs.filter(d => d.Grade === "A" && Array.isArray(d.Hobbies) && d.Hobbies.includes("Cycling"));
+          sim.highlightIds = res.map(d => d._id);
+          sim.modifiedIds = [];
+          return { meta: `${res.length} match(es)`, output: res };
+        }
+      },
+      {
+        num: "Q10",
+        title: "Compare array values with $in and $nin",
+        question: "10. Use $in and $nin to compare an array of values",
+        concept: "<strong>Concept:</strong> <code>$in</code> checks if a field matches <em>at least one</em> value in your target array (like SQL <code>IN</code>). <code>$nin</code> means \"not in\" (matches only if <em>none</em> of the listed values appear).",
+        code: `// Matches students having Music OR Chess in Hobbies:\ndb.Students.find({ Hobbies: { $in: ["Music", "Chess"] } })\n\n// Matches students having NEITHER Gaming NOR Dance in Hobbies:\ndb.Students.find({ Hobbies: { $nin: ["Gaming", "Dance"] } })`,
+        run() {
+          ensureSeededIfNeeded();
+          const inRes = sim.docs.filter(d => d.Hobbies.some(h => ["Music", "Chess"].includes(h)));
+          const ninRes = sim.docs.filter(d => !d.Hobbies.some(h => ["Gaming", "Dance"].includes(h)));
+          sim.highlightIds = inRes.map(d => d._id);
+          sim.modifiedIds = [];
+          return {
+            meta: `$in: ${inRes.length} docs | $nin: ${ninRes.length} docs`,
+            output: [{ "$in (Music or Chess)": inRes, "$nin (not Gaming or Dance)": ninRes }]
+          };
+        }
+      },
+      {
+        num: "Q11",
+        title: "Total document count using count",
+        question: "11. Find the total number of documents in the students collection using the count function",
+        concept: "<strong>Concept:</strong> <code>db.Students.countDocuments()</code> returns the total number of documents in the collection. Note: older tutorials use <code>db.Students.count()</code>, which still works in <code>mongosh</code> with a deprecation warning.",
+        code: `db.Students.countDocuments()\n\n// Legacy (deprecated in mongosh 2.x):\n// db.Students.count()`,
+        run() {
+          ensureSeededIfNeeded();
+          sim.highlightIds = sim.docs.map(d => d._id);
+          sim.modifiedIds = [];
+          return { meta: `Total = ${sim.docs.length}`, output: [sim.docs.length] };
+        }
+      },
+      {
+        num: "Q12",
+        title: "Group documents by Grade using $group",
+        question: "12. Display the documents based on the specified field using $group function",
+        concept: "<strong>Concept:</strong> <code>$group</code> runs inside <code>aggregate([...])</code>. Set <code>_id: \"$Grade\"</code> to bucket documents by Grade, <code>$sum: 1</code> to count each bucket, and <code>$push: \"$$ROOT\"</code> (or <code>\"$StudName\"</code>) to show the grouped documents.",
+        code: `db.Students.aggregate([\n  {\n    $group: {\n      _id: "$Grade",\n      totalStudents: { $sum: 1 },\n      students: { $push: "$$ROOT" }\n    }\n  },\n  { $sort: { _id: 1 } }\n])`,
+        run() {
+          ensureSeededIfNeeded();
+          const map = {};
+          for (const d of sim.docs) {
+            if (!map[d.Grade]) map[d.Grade] = { _id: d.Grade, totalStudents: 0, students: [] };
+            map[d.Grade].totalStudents += 1;
+            map[d.Grade].students.push(d);
+          }
+          const res = Object.values(map).sort((a, b) => a._id.localeCompare(b._id));
+          sim.highlightIds = [];
+          sim.modifiedIds = [];
+          return { meta: `${res.length} grade groups`, output: res };
+        }
+      },
+      {
+        num: "Q13",
+        title: "StudRollNo greater than 5 ($gt)",
+        question: "13. Find students whose StudRollNo is greater than 5",
+        concept: "<strong>Concept:</strong> Comparison operators wrap a condition inside a sub-object: <code>{ StudRollNo: { $gt: 5 } }</code> strictly excludes 5 and matches 6, 7, 8, etc.",
+        code: `db.Students.find({ StudRollNo: { $gt: 5 } })`,
+        run() {
+          ensureSeededIfNeeded();
+          const res = sim.docs.filter(d => d.StudRollNo > 5);
+          sim.highlightIds = res.map(d => d._id);
+          sim.modifiedIds = [];
+          return { meta: `${res.length} match(es)`, output: res };
+        }
+      },
+      {
+        num: "Q14",
+        title: "Grade is either 'A' or 'C'",
+        question: "14. Find students whose grade is either 'A' or 'C'",
+        concept: "<strong>Concept:</strong> For checking multiple allowed values on the same field, <code>$in: [\"A\", \"C\"]</code> is cleanest. You can also write <code>$or: [{ Grade: \"A\" }, { Grade: \"C\" }]</code>.",
+        code: `db.Students.find({ Grade: { $in: ["A", "C"] } })\n\n// Equivalent using $or:\n// db.Students.find({ $or: [ { Grade: "A" }, { Grade: "C" } ] })`,
+        run() {
+          ensureSeededIfNeeded();
+          const res = sim.docs.filter(d => d.Grade === "A" || d.Grade === "C");
+          sim.highlightIds = res.map(d => d._id);
+          sim.modifiedIds = [];
+          return { meta: `${res.length} match(es)`, output: res };
+        }
+      },
+      {
+        num: "Q15",
+        title: "StudRollNo between 3 and 7 (inclusive)",
+        question: "15. Find students with StudRollNo between 3 and 7 (inclusive)",
+        concept: "<strong>Concept:</strong> Combine <code>$gte</code> (&ge; 3) and <code>$lte</code> (&le; 7) in the same field object to create an inclusive range <code>3 &le; StudRollNo &le; 7</code>.",
+        code: `db.Students.find({ StudRollNo: { $gte: 3, $lte: 7 } })`,
+        run() {
+          ensureSeededIfNeeded();
+          const res = sim.docs.filter(d => d.StudRollNo >= 3 && d.StudRollNo <= 7);
+          sim.highlightIds = res.map(d => d._id);
+          sim.modifiedIds = [];
+          return { meta: `${res.length} match(es)`, output: res };
+        }
+      },
+      {
+        num: "Q16",
+        title: "Remove Fees field from RollNo 2 and 3",
+        question: "16. Remove the field fees from the documents (Rollno:2 and Rollno:3) from the Students collections",
+        concept: "<strong>Concept:</strong> Use <code>updateMany</code> (to affect both RollNo 2 and 3) with <code>$unset</code>. <strong>Gotcha:</strong> MongoDB field names are case-sensitive! Use <code>Fees</code> if you inserted <code>Fees</code>, or <code>fees</code> if lowercase.",
+        code: `db.Students.updateMany(\n  { StudRollNo: { $in: [2, 3] } },\n  { $unset: { Fees: "" } }\n)`,
+        run() {
+          ensureSeededIfNeeded();
+          let mod = 0;
+          const modIds = [];
+          for (const d of sim.docs) {
+            if (d.StudRollNo === 2 || d.StudRollNo === 3) {
+              if ("Fees" in d) {
+                delete d.Fees;
+                mod += 1;
+              }
+              modIds.push(d._id);
+            }
+          }
+          sim.highlightIds = [];
+          sim.modifiedIds = modIds;
+          return { meta: `Removed Fees from ${mod} doc(s)`, output: [{ acknowledged: true, matchedCount: modIds.length, modifiedCount: mod }] };
+        }
+      },
+      {
+        num: "Q17",
+        title: "Drop Collection and Database",
+        question: "17. Drop Collections and Database.",
+        concept: "<strong>Concept:</strong> <code>db.Students.drop()</code> deletes the Students collection, and <code>db.dropDatabase()</code> deletes the currently active database (<code>College</code>). Verify <code>db</code> shows <code>College</code> before dropping!",
+        code: `db.Students.drop()\ndb.dropDatabase()`,
+        run() {
+          const prevDb = sim.dbName;
+          sim.docs = [];
+          sim.collectionExists = false;
+          sim.highlightIds = [];
+          sim.modifiedIds = [];
+          return { meta: `Dropped Students & ${prevDb}`, output: [{ collectionDropped: true, databaseDropped: { ok: 1, dropped: prevDb } }] };
+        }
+      }
+    ];
+
+    let activeIndex = 0;
+    const completed = new Set();
+
+    const stepListEl = document.getElementById("stepList");
+    const stepHeadingEl = document.getElementById("stepHeading");
+    const stepQuestionEl = document.getElementById("stepQuestion");
+    const stepConceptEl = document.getElementById("stepConcept");
+    const stepCodeEl = document.getElementById("stepCode");
+    const shellOutputEl = document.getElementById("shellOutput");
+    const outMetaEl = document.getElementById("outMeta");
+    const dbStateEl = document.getElementById("dbState");
+    const dbCountBadgeEl = document.getElementById("dbCountBadge");
+
+    function renderStepList() {
+      stepListEl.innerHTML = "";
+      STEPS.forEach((step, idx) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "step-item" + (idx === activeIndex ? " active" : "");
+        btn.innerHTML = `<span class="step-num">${step.num}</span><span>${step.title}</span>${completed.has(idx) ? '<span class="step-done">&#10003;</span>' : ''}`;
+        btn.addEventListener("click", () => {
+          activeIndex = idx;
+          renderActiveStep();
+        });
+        stepListEl.appendChild(btn);
+      });
+    }
+
+    function renderDbState() {
+      if (!sim.collectionExists) {
+        dbCountBadgeEl.textContent = `DB: ${sim.dbName} (no collection)`;
+        dbStateEl.innerHTML = `<div class="empty-state">Collection <code>Students</code> does not exist right now. Run <strong>Setup</strong> or <strong>Q1</strong>.</div>`;
+        return;
+      }
+      dbCountBadgeEl.textContent = `DB: ${sim.dbName} | ${sim.docs.length} doc(s)`;
+      if (sim.docs.length === 0) {
+        dbStateEl.innerHTML = `<div class="empty-state">Collection <code>Students</code> is empty (0 documents). Run <strong>Q1</strong> to insert documents.</div>`;
+        return;
+      }
+      dbStateEl.innerHTML = "";
+      sim.docs.forEach((doc) => {
+        const card = document.createElement("div");
+        const isHi = sim.highlightIds.includes(doc._id);
+        const isMod = sim.modifiedIds.includes(doc._id);
+        card.className = "doc-card" + (isHi ? " highlight" : "") + (isMod ? " modified" : "");
+        card.textContent = JSON.stringify(doc, null, 2);
+        dbStateEl.appendChild(card);
+      });
+    }
+
+    function renderActiveStep() {
+      const step = STEPS[activeIndex];
+      stepHeadingEl.textContent = `${step.num} — ${step.title}`;
+      stepQuestionEl.textContent = step.question;
+      stepConceptEl.innerHTML = step.concept;
+      stepCodeEl.textContent = step.code;
+      renderStepList();
+      renderDbState();
+    }
+
+    document.getElementById("runStepBtn").addEventListener("click", () => {
+      const step = STEPS[activeIndex];
+      const res = step.run();
+      completed.add(activeIndex);
+      outMetaEl.textContent = res.meta;
+      shellOutputEl.innerHTML = "";
+      res.output.forEach((item) => {
+        const card = document.createElement("div");
+        card.className = "doc-card";
+        card.textContent = typeof item === "object" ? JSON.stringify(item, null, 2) : String(item);
+        shellOutputEl.appendChild(card);
+      });
+      renderStepList();
+      renderDbState();
+    });
+
+    document.getElementById("nextStepBtn").addEventListener("click", () => {
+      if (activeIndex < STEPS.length - 1) {
+        activeIndex += 1;
+        outMetaEl.textContent = "Not run yet";
+        shellOutputEl.innerHTML = `<div class="empty-state">Click <strong>Run Step</strong> to execute ${STEPS[activeIndex].num}.</div>`;
+        renderActiveStep();
+      }
+    });
+
+    document.getElementById("resetBtn").addEventListener("click", () => {
+      sim = { dbName: "test", collectionExists: false, docs: [], highlightIds: [], modifiedIds: [] };
+      completed.clear();
+      activeIndex = 0;
+      outMetaEl.textContent = "Reset";
+      shellOutputEl.innerHTML = `<div class="empty-state">Simulator reset. Click <strong>Run Step</strong> to start from Setup.</div>`;
+      renderActiveStep();
+    });
+
+    wireCopyButton(document.getElementById("copyStepCmd"), () => STEPS[activeIndex].code);
+
+    // Initial render
+    renderActiveStep();
+  </script>
+</body>
+</html>
